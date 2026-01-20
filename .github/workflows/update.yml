@@ -11,6 +11,8 @@ on:
 jobs:
   update-formula:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout Tap Repo
         uses: actions/checkout@v4
