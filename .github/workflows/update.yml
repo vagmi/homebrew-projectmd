@@ -1,0 +1,65 @@
+name: Update Formula
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to release (e.g. 0.1.0)'
+        required: true
+        type: string
+
+jobs:
+  update-formula:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Tap Repo
+        uses: actions/checkout@v4
+
+      - name: Calculate SHA256 and Update Formula
+        env:
+          VERSION: ${{ github.event.inputs.version }}
+        run: |
+          # Define URLs
+          ARM_URL="https://github.com/vagmi/projectmd/releases/download/v${VERSION}/projectmd-macos-arm64"
+          X86_URL="https://github.com/vagmi/projectmd/releases/download/v${VERSION}/projectmd-macos-x86_64"
+
+          echo "Fetching binaries to calculate SHAs..."
+          
+          curl -L -o projectmd-arm64 $ARM_URL
+          curl -L -o projectmd-x86_64 $X86_URL
+
+          SHA_ARM=$(sha256sum projectmd-arm64 | awk '{print $1}')
+          SHA_X86=$(sha256sum projectmd-x86_64 | awk '{print $1}')
+
+          echo "ARM64 SHA: $SHA_ARM"
+          echo "X86_64 SHA: $SHA_X86"
+
+          # Update the Formula file
+          # 1. Update version
+          sed -i "s/version \".*\"/version \"${VERSION}\"/" Formula/projectmd.rb
+          
+          # 2. Update SHAs (using a slightly more robust sed or just line replacement)
+          # This assumes the structure of the file created earlier
+          # Note: In a real script, parsing the Ruby properly or using placeholders is safer,
+          # but for this specific template, we can target the lines.
+          
+          # Replace the first sha256 (ARM) and the second (X86)
+          # We use a temp file to handle the multi-line logic simply
+          python3 -c "
+          import sys
+          content = open('Formula/projectmd.rb').read()
+          # Update ARM SHA (first occurrence)
+          content = content.replace('0000000000000000000000000000000000000000000000000000000000000000', '$SHA_ARM', 1)
+          # Update X86 SHA (remaining occurrence)
+          content = content.replace('0000000000000000000000000000000000000000000000000000000000000000', '$SHA_X86', 1)
+          with open('Formula/projectmd.rb', 'w') as f:
+              f.write(content)
+          "
+
+      - name: Commit and Push
+        run: |
+          git config user.name "GitHub Actions"
+          git config user.email "actions@github.com"
+          git add Formula/projectmd.rb
+          git commit -m "Update ProjectMD to v${{ github.event.inputs.version }}"
+          git push
